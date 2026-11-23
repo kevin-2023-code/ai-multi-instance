@@ -50,7 +50,16 @@ CLAUDE = App(
     profiles_dirname="ClaudeProfiles",
     # Claude 2.x+ can redirect userData before its singleton check. Keep its
     # relocation target separate as well as passing --user-data-dir.
-    env_overrides=(("LOCALAPPDATA", ".localappdata"),),
+    env_overrides=(
+        ("LOCALAPPDATA", ".localappdata"),
+        # Claude Code keeps its sign-ins — every MCP server's OAuth token and
+        # the claude.ai token it lists connectors with — in one file,
+        # ~/.claude/.credentials.json, which all instances would otherwise
+        # share: whichever account logged in to an MCP server last became the
+        # login for every profile. This variable moves only that file; memory,
+        # settings, skills and session history in ~/.claude stay shared.
+        ("CLAUDE_SECURESTORAGE_CONFIG_DIR", ".claude-credentials"),
+    ),
     userdata_dirname="Claude",
 )
 CODEX = App(

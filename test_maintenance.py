@@ -247,6 +247,15 @@ class MaintenanceTests(unittest.TestCase):
         self.assertEqual(engine.os.environ["LOCALAPPDATA"], original)
         self.assertNotEqual(env["LOCALAPPDATA"], engine.profile_env("two")["LOCALAPPDATA"])
 
+    def test_each_profile_gets_its_own_mcp_login_store(self) -> None:
+        var = "CLAUDE_SECURESTORAGE_CONFIG_DIR"
+        store = self.profiles / "one" / ".claude-credentials"
+        env = engine.profile_env("one")
+        self.assertEqual(env[var], str(store))
+        self.assertTrue(store.is_dir())
+        self.assertNotEqual(env[var], engine.profile_env("two")[var])
+        self.assertNotIn(var, engine.os.environ)
+
     def test_codex_launch_uses_bundled_cli_and_isolated_auth(self) -> None:
         # Patch the app without set_app(), keeping the temporary profile root.
         exe = self.root / "app" / "ChatGPT.exe"

@@ -50,6 +50,8 @@ Claude and Codex use different mechanisms to enforce their single-instance behav
 
 Claude profiles use Chromium's `--user-data-dir` plus a per-profile `LOCALAPPDATA` under `<profile>/.localappdata`. Some Claude versions redirect their data to `%LOCALAPPDATA%/Claude-Data/<family>` before checking the single-instance lock; isolating both locations prevents them from opening the main account instead. Child tools inherit that `LOCALAPPDATA`, so their local caches are also separate.
 
+Claude Code's sign-ins (MCP server OAuth tokens) are kept per profile in `<profile>/.claude-credentials` through `CLAUDE_SECURESTORAGE_CONFIG_DIR`, so an MCP server connected in one profile is not signed in as another profile's account. The rest of `~/.claude` (memory, settings, skills, session history) stays shared, and the main instance keeps using `~/.claude/.credentials.json`.
+
 Codex profiles use `--user-data-dir` and `CODEX_ELECTRON_USER_DATA_PATH` for desktop data, plus `CODEX_HOME` for authentication. `CODEX_CLI_PATH` points to the installed app's bundled CLI when present, avoiding package-identity errors after updates. The launcher rediscovers the executable when an app update removes its old installation path.
 
 ## Signing in to a profile

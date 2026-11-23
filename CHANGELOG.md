@@ -1,5 +1,9 @@
 # Changelog
 
+## Fork — 2026-11-23
+
+- Give each Claude profile its own MCP login store (`<profile>/.claude-credentials`, via `CLAUDE_SECURESTORAGE_CONFIG_DIR`). All instances used to share `~/.claude/.credentials.json`, so MCP servers in a profile ended up signed in as the main account. Each profile needs one fresh sign-in per MCP server; the main instance keeps the existing store.
+
 ## Fork — 2026-11-12
 
 - Re-signing an existing profile swaps only the login entries (`Network/`, `Local State`, sign-in keys of `config.json`) instead of deleting the profile, so Claude Code sessions and settings survive a re-login.
