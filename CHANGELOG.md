@@ -1,5 +1,10 @@
 # Changelog
 
+## Fork — 2026-12-08
+
+- Sign-in no longer throws a good login away when Claude is slow to exit. Closing used `taskkill /T` once per process with a 10 s timeout; with Claude 18.x's larger process tree the main process outlived it, restarted its network service and kept the cookie store locked, so the session check read no `sessionKey` and the fresh login was discarded. Processes are now terminated directly as one set (main, Chromium children, helpers under the slot), the flow waits until the cookie store is actually unlocked, and the session read retries for up to 30 s.
+- The profile being signed in is also closed completely (including helpers running from its folder) and waited for before its login entries are swapped.
+
 ## Fork — 2026-11-23
 
 - Give each Claude profile its own MCP login store (`<profile>/.claude-credentials`, via `CLAUDE_SECURESTORAGE_CONFIG_DIR`). All instances used to share `~/.claude/.credentials.json`, so MCP servers in a profile ended up signed in as the main account. Each profile needs one fresh sign-in per MCP server; the main instance keeps the existing store.

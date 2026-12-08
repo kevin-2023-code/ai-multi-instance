@@ -492,6 +492,19 @@ def _detect_login(slot: Path, timeout: float = 600.0, *, follow_default: bool = 
     return "timeout"
 
 
+def _read_fresh_session(slot: Path, timeout: float = 30.0) -> dict:
+    """Read the fresh slot's auth, retrying while the cookie store is still
+    locked or being released. A single read right after the kill used to
+    discard a good login whenever the app took longer than expected to exit."""
+    deadline = time.monotonic() + timeout
+    while True:
+        snap = usage.session_snapshot(slot)
+        if snap["sessionKey"] or time.monotonic() >= deadline:
+            return snap
+        engine.close_default_slot(wait=5)
+        time.sleep(1.0)
+
+
 def login_flow(name: str) -> None:
     app = engine.current_app()
     if not engine.supports_login_snapshot():
@@ -531,7 +544,8 @@ def login_flow(name: str) -> None:
         return
 
     main_was_running = engine.default_slot_running()  # remember so we can reopen it
-    engine.close_profile(name)
+    # Wait for the profile to be really gone: adopting moves its Network folder.
+    engine.close_profile(name, wait=30)
     adopted = False
     stashed = False
     fresh_started = False
@@ -546,9 +560,10 @@ def login_flow(name: str) -> None:
 
         outcome = _detect_login(slot, follow_default=True)
         if outcome == "ready":
-            engine.close_default_slot(wait=15)
+            print(f"  {DIM}closing the sign-in window and saving the session…{RESET}")
+            engine.close_default_slot(wait=45)
             slot = engine.default_slot_dir() or slot
-            snap = usage.session_snapshot(slot)
+            snap = _read_fresh_session(slot)
             if snap["sessionKey"]:
                 engine.adopt_default_into(name)
                 adopted = True

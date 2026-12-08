@@ -326,19 +326,108 @@ def _processes(exe_name: str) -> list[tuple[int, str, str]]:
     return procs
 
 
+_PROCESS_TERMINATE = 0x0001
+_SYNCHRONIZE = 0x00100000
+_PROCESS_QUERY_LIMITED = 0x1000
+_STILL_ACTIVE = 259
+
+
+def _kernel32():
+    import ctypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenProcess.restype = ctypes.c_void_p
+    k.OpenProcess.argtypes = (ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32)
+    k.TerminateProcess.argtypes = (ctypes.c_void_p, ctypes.c_uint)
+    k.CloseHandle.argtypes = (ctypes.c_void_p,)
+    k.GetExitCodeProcess.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong))
+    return k
+
+
+def _pid_alive(pid: int) -> bool:
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    k = _kernel32()
+    h = k.OpenProcess(_PROCESS_QUERY_LIMITED, False, pid)
+    if not h:
+        return False
+    try:
+        code = ctypes.c_ulong()
+        return bool(k.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == _STILL_ACTIVE
+    finally:
+        k.CloseHandle(h)
+
+
 def _kill_pids(pids: list[int]) -> int:
+    """Terminate every pid in `pids` directly. Callers pass the whole process
+    set (main + Chromium children + helpers), so no tree walk is needed.
+
+    This used to run `taskkill /PID <pid> /T /F` once per pid with a 10 s
+    timeout. Claude 18.x's process tree (CLI spawn hosts, workers, MCP
+    servers) makes that tree walk slow enough to hit the timeout: the main
+    process survived, restarted its network service, kept the cookie store
+    locked, and the sign-in flow then found no readable sessionKey and threw
+    the fresh login away (2026-12-08)."""
+    if sys.platform != "win32":
+        return 0
+    k = _kernel32()
     killed = 0
-    for pid in pids:
+    for pid in dict.fromkeys(pids):
+        h = k.OpenProcess(_PROCESS_TERMINATE, False, pid)
+        if not h:
+            continue
         try:
-            r = subprocess.run(
-                ["taskkill", "/PID", str(pid), "/T", "/F"],
-                capture_output=True, timeout=10, creationflags=NO_WINDOW,
-            )
-            if r.returncode == 0:
+            if k.TerminateProcess(h, 1):
                 killed += 1
+        finally:
+            k.CloseHandle(h)
+    leftovers = [p for p in dict.fromkeys(pids) if _pid_alive(p)]
+    if leftovers:
+        # Fallback for anything TerminateProcess could not open.
+        try:
+            subprocess.run(
+                ["taskkill", "/F", "/T", *[a for p in leftovers for a in ("/PID", str(p))]],
+                capture_output=True, timeout=30, creationflags=NO_WINDOW,
+            )
         except (OSError, subprocess.SubprocessError):
             pass
     return killed
+
+
+def _wait_pids_gone(pids: list[int], timeout: float) -> bool:
+    deadline = time.monotonic() + timeout
+    while True:
+        if not any(_pid_alive(p) for p in pids):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.3)
+
+
+def _file_unlocked(path: Path) -> bool:
+    """True when nothing holds `path` open exclusively. Chromium opens its
+    cookie database without sharing, so this is False while the app runs."""
+    if not path.exists():
+        return True
+    try:
+        with open(path, "rb"):
+            return True
+    except PermissionError:
+        return False
+    except OSError:
+        return True
+
+
+def wait_cookie_store_free(user_data: Path, timeout: float = 30.0) -> bool:
+    """Block until the cookie database in `user_data` can be opened."""
+    db = user_data / "Network" / "Cookies"
+    deadline = time.monotonic() + timeout
+    while True:
+        if _file_unlocked(db):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.3)
 
 
 def _user_data_dir(command: str) -> Path | None:
@@ -381,8 +470,20 @@ def running_instances(app: App | None = None) -> tuple[dict[str, list[int]], boo
     return running_profiles(app, procs), default_slot_running(app, procs)
 
 
-def close_profile(name: str) -> int:
-    return _kill_pids(running_profiles().get(name, []))
+def close_profile(name: str, *, wait: float = 0.0) -> int:
+    """Kill every process of profile `name`. With `wait` > 0, also block until
+    they are gone and the profile's cookie store is unlocked, so its files can
+    be moved right after."""
+    profile = _profile_path(name)
+    pids = running_profiles().get(name, [])
+    if profile.is_dir():
+        pids += _pids_running_from(profile)
+    n = _kill_pids(pids)
+    if wait > 0:
+        deadline = time.monotonic() + wait
+        _wait_pids_gone(pids, wait)
+        wait_cookie_store_free(profile, max(0.0, deadline - time.monotonic()))
+    return n
 
 
 def profile_env(name: str, app: App | None = None) -> dict[str, str]:
@@ -573,17 +674,40 @@ def _pids_running_from(folder: Path) -> list[int]:
     return [int(s) for s in out.stdout.split() if s.strip().isdigit()]
 
 
+def _default_slot_all_pids(slot: Path | None, app: App | None = None) -> list[int]:
+    """Main default-slot processes plus their Chromium children. Children
+    carry --user-data-dir=<slot> (the app passes its relocated userData to
+    them), so they are matched by that path rather than by a tree walk."""
+    app = app or _current
+    procs = _processes(app.exe_name)
+    pids = default_slot_pids(app, procs)
+    if slot is not None:
+        target = os.path.normcase(str(slot)).rstrip("\\/")
+        for pid, exe_path, cmd in procs:
+            if not _is_packaged_exe(exe_path, app):
+                continue
+            data = _user_data_dir(cmd)
+            if data is not None and os.path.normcase(str(data)).rstrip("\\/") == target:
+                pids.append(pid)
+    return pids
+
+
 def close_default_slot(*, wait: float = 0.0) -> int:
     """Force-kill the default-slot processes. When `wait` > 0, block until they
-    are actually gone (or the timeout elapses) so the folder can be moved."""
-    n = _kill_pids(default_slot_pids())
+    are actually gone and the slot's cookie store is unlocked (or the timeout
+    elapses) so the folder can be moved and its cookies read."""
     slot = default_slot_dir()
+    pids = _default_slot_all_pids(slot)
     if slot is not None and slot.is_dir():
-        n += _kill_pids(_pids_running_from(slot))
+        pids += _pids_running_from(slot)
+    n = _kill_pids(pids)
     if wait > 0:
         deadline = time.monotonic() + wait
+        _wait_pids_gone(pids, wait)
         while default_slot_pids() and time.monotonic() < deadline:
             time.sleep(0.5)
+        if slot is not None:
+            wait_cookie_store_free(slot, max(0.0, deadline - time.monotonic()))
     return n
 
 
