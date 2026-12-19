@@ -65,10 +65,15 @@ def _label(names: set[str]) -> str:
                      for n in sorted(names, key=lambda n: (n != MAIN, n.lower())))
 
 
-def _snapshot(app: engine.App) -> set[str]:
-    profiles, main_running = engine.running_instances(app)
-    names = set(profiles)
-    if main_running:
+def _snapshot(app: engine.App) -> set[str] | None:
+    """Names running now, or None when the process query failed. A timed-out
+    query under load used to read as "everything closed" (2026-12-19: dozens
+    of false "main instance, andrerasel closed" lines while both kept running)."""
+    procs = engine._processes(app.exe_name, strict=True)
+    if procs is None:
+        return None
+    names = set(engine.running_profiles(app, procs))
+    if engine.default_slot_running(app, procs):
         names.add(MAIN)
     return names
 
@@ -131,6 +136,8 @@ class _Track:
 
 def _step(app: engine.App, t: _Track, now: float) -> None:
     running = _snapshot(app)
+    if running is None:
+        return
     dropped = t.running - running
     if dropped:
         if not t.lost:
@@ -147,16 +154,21 @@ def _step(app: engine.App, t: _Track, now: float) -> None:
     version = engine.app_version(engine.find_app_exe(refresh=True, app=app))
     if version and version != t.version:
         _log(f"{app.display}: updated {t.version or '?'} -> {version}")
-        t.version = version
+        prev_version, t.version = t.version, version
         lost, t.lost = t.lost, set()
         if not _forced_close_logged(app, lost, t.lost_since):
             _log(f"{app.display}: {_label(lost)} were closed normally — not reopening")
             return
         time.sleep(SETTLE)
-        todo = lost - _snapshot(app)
+        now_running = _snapshot(app)
+        if now_running is None:
+            # Can't tell what is open; relaunching blind could double-open.
+            t.lost, t.lost_at, t.version = lost, now, prev_version
+            return
+        todo = lost - now_running
         if todo:
             _relaunch(app, todo)
-        t.running = _snapshot(app)
+        t.running = _snapshot(app) or t.running
     elif now - t.lost_at > UPDATE_WINDOW:
         _log(f"{app.display}: no update followed — {_label(t.lost)} stay closed")
         t.lost.clear()

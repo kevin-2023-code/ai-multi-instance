@@ -543,12 +543,41 @@ def login_flow(name: str) -> None:
               "restore it first.   [Enter] ")
         return
 
+    try:
+        engine.begin_signin(name)
+    except RuntimeError as e:
+        pause(f"  {RED}{e}{RESET}   [Enter] ")
+        return
+    try:
+        _signin_steps(name, app, slot)
+    finally:
+        engine.end_signin()
+
+
+def _adopt_fresh(name: str) -> None:
+    """Save the fresh slot's login into `name`. The profile was closed when the
+    sign-in started, but the user (or another window) may have opened it during
+    the minutes spent signing in; a running profile keeps its Network folder
+    locked and the swap fails. So close it again right before, and retry once."""
+    for attempt in range(2):
+        engine.close_profile(name, wait=30)
+        try:
+            engine.adopt_default_into(name)
+            return
+        except OSError:
+            if attempt:
+                raise
+            time.sleep(2.0)
+
+
+def _signin_steps(name: str, app, slot: Path) -> None:
     main_was_running = engine.default_slot_running()  # remember so we can reopen it
     # Wait for the profile to be really gone: adopting moves its Network folder.
     engine.close_profile(name, wait=30)
     adopted = False
     stashed = False
     fresh_started = False
+    problem = ""   # shown only after the main session is back in place
     try:
         print(f"\n  {DIM}closing {app.display} and setting your session aside…{RESET}")
         engine.close_default_slot(wait=20)
@@ -565,39 +594,44 @@ def login_flow(name: str) -> None:
             slot = engine.default_slot_dir() or slot
             snap = _read_fresh_session(slot)
             if snap["sessionKey"]:
-                engine.adopt_default_into(name)
+                _adopt_fresh(name)
                 adopted = True
             else:
                 # Never copy a partial session — it would leave a broken profile.
-                # Leave the main session untouched and let the user retry.
-                pause(f"  {YELLOW}Couldn't capture the full session — nothing was copied.{RESET}\n"
-                      f"  Your main session is untouched. Try again.   [Enter] ")
+                problem = (f"{YELLOW}Couldn't capture the full session — nothing was copied.{RESET}\n"
+                           f"  Your main session is back. Try again.")
         elif outcome == "cancelled":
             print(f"\n  {DIM}cancelled — putting everything back…{RESET}")
         else:  # timeout
             print(f"\n  {YELLOW}Timed out waiting for sign-in — putting everything back…{RESET}")
     except (OSError, RuntimeError, ValueError) as e:
-        pause(f"  {RED}Sign-in failed: {e}{RESET}   [Enter] ")
+        problem = f"{RED}Sign-in failed: {e}{RESET}"
     finally:
-        # Always tear the fresh window down, then restore the main session. This
-        # order matters: the slot's files stay locked while the app runs.
+        # Always tear the fresh window down, then restore the main session —
+        # BEFORE any message waits for Enter. A pause here used to leave main
+        # stashed for as long as the prompt sat unanswered, and any launch in
+        # the meantime opened main on the throwaway slot.
         if fresh_started:
             engine.close_default_slot(wait=15)
         if stashed and engine.has_orphan_backup():
             try:
                 engine.restore_default_slot()
             except (OSError, RuntimeError) as e:
-                pause(f"  {RED}Could not restore your main session: {e}{RESET}\n"
-                      f"  It is safe at {engine.backup_dir()} — restart the tool to recover it.   [Enter] ")
+                problem = (problem + "\n  " if problem else "") + (
+                    f"{RED}Could not restore your main session: {e}{RESET}\n"
+                    f"  It is safe at {engine.backup_dir()} — restart the tool to recover it.")
         # Reopen the main app ONLY when we aborted (cancel/timeout/error) and it
         # was open before — restoring the user's state. On a successful sign-in
         # there's no point reopening it.
         if not adopted and main_was_running and not engine.has_orphan_backup():
             print(f"  {DIM}reopening your main {app.display}…{RESET}")
+            engine.end_signin()
             try:
                 engine.launch_default_slot()
             except (OSError, RuntimeError):
                 pass
+    if problem:
+        pause(f"  {problem}   [Enter] ")
     if adopted and not engine.has_orphan_backup():
         pause(f"\n  {GREEN}✓ '{name}' is signed in and ready.{RESET}  "
               f"Highlight it and press {BOLD}1{RESET} to launch.   [Enter] ")
@@ -743,25 +777,64 @@ def loop() -> None:
 
 
 def _recover_interrupted() -> None:
-    """If the script was closed mid sign-in, the main session is still stashed.
-    Offer to restore it (default) or drop it, before showing the menu."""
+    """If a sign-in died mid-way, the main session is still stashed and the
+    default slot may hold the fresh login that never reached its profile.
+    Offer to save that login into a profile, then restore the main session."""
     if not engine.has_orphan_backup():
         return
+    if engine.signin_by_other():
+        return  # a live sign-in in another window owns the stash
     app = engine.current_app()
     _full_clear()
     _show_cursor()
     print(f"\n  {YELLOW}⚠ A sign-in was interrupted.{RESET}")
-    print(f"  Your main {app.display} session was set aside and never restored.\n")
+    print(f"  Your main {app.display} session was set aside and never restored.")
+    print(f"  {DIM}(this closes the {app.display} window running on the main slot){RESET}\n")
     print(f"    {BOLD}R{RESET}  restore it   {DIM}(recommended){RESET}")
     print(f"    {BOLD}S{RESET}  delete it permanently   {DIM}(you lose that session){RESET}")
     if menu_choice("\n  R or S: ", ("r", "s")) == "s":
         engine.discard_backup()
-    else:
-        try:
-            engine.close_default_slot(wait=15)
-            engine.restore_default_slot()
-        except (OSError, RuntimeError) as e:
-            pause(f"  {RED}Restore failed: {e}{RESET}   [Enter] ")
+        engine.end_signin()
+        return
+    try:
+        engine.close_default_slot(wait=20)
+        slot = engine.default_slot_dir()
+        fresh = slot is not None and _read_fresh_session(slot, timeout=15)["sessionKey"]
+        if fresh:
+            guess = engine.interrupted_signin_profile() or ""
+            names = [q.name for q in engine.list_profiles()]
+            print(f"\n  The interrupted sign-in left a {GREEN}signed-in session{RESET} behind.")
+            print(f"  Profiles: {', '.join(names)}")
+            hint = f" [{guess}]" if guess else ""
+            target = ask(f"  Save it into which profile?{hint} (Enter = {'that one' if guess else 'skip'}, - = skip): ").strip()
+            target = guess if not target else ("" if target == "-" else target)
+            if target and target in names:
+                _adopt_fresh(target)
+                print(f"  {GREEN}✓ saved the new sign-in into '{target}'{RESET}")
+            elif target:
+                print(f"  {YELLOW}no profile named '{target}' — skipped{RESET}")
+        engine.restore_default_slot()
+        engine.end_signin()
+        print(f"  {GREEN}✓ main session restored{RESET}")
+        time.sleep(1.5)
+    except (OSError, RuntimeError) as e:
+        pause(f"  {RED}Restore failed: {e}{RESET}   [Enter] ")
+
+
+_TUI_MUTEX = "Local\\ClaudeMultiInstanceTUI"
+
+
+def _single_tui() -> bool:
+    """One console UI at a time: two copies acting on the same profiles broke
+    the 2026-12-19 sign-in (one launched the profile the other was saving)."""
+    import ctypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.restype = ctypes.c_void_p
+    handle = k32.CreateMutexW(None, False, _TUI_MUTEX)
+    if not handle or ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+        return False
+    globals()["_tui_mutex_handle"] = handle  # held until the process exits
+    return True
 
 
 def main() -> int:
@@ -770,6 +843,9 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     except (AttributeError, ValueError):
         pass
+    if not _single_tui():
+        pause(f"\n  {YELLOW}The tool is already open in another window — use that one.{RESET}   [Enter] ")
+        return 1
     _recover_interrupted()
     engine.start_watcher()  # covers instances already running from earlier
     _hide_cursor()

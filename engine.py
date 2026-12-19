@@ -303,9 +303,10 @@ def rename_profile(old: str, new: str) -> None:
 
 
 # --- Running processes ---------------------------------------------------- #
-def _processes(exe_name: str) -> list[tuple[int, str, str]]:
+def _processes(exe_name: str, *, strict: bool = False) -> list[tuple[int, str, str]] | None:
     """Return (pid, executable path, command line) for every running process
-    named `exe_name`."""
+    named `exe_name`. A failed or timed-out query returns [] — or None with
+    `strict`, so a caller that acts on "it closed" can tell the two apart."""
     try:
         out = subprocess.run(
             ["powershell", "-NoProfile", "-Command",
@@ -314,7 +315,9 @@ def _processes(exe_name: str) -> list[tuple[int, str, str]]:
             capture_output=True, text=True, timeout=10, creationflags=NO_WINDOW,
         )
     except (OSError, subprocess.SubprocessError):
-        return []
+        return None if strict else []
+    if out.returncode != 0:
+        return None if strict else []
     procs: list[tuple[int, str, str]] = []
     for line in out.stdout.splitlines():
         pid_str, sep, rest = line.partition("|")
@@ -502,6 +505,7 @@ def profile_env(name: str, app: App | None = None) -> dict[str, str]:
 
 def launch_profile(name: str, exe: Path | None = None, app: App | None = None) -> None:
     app = app or _current
+    _refuse_launch(f"'{name}'")
     exe = _launchable_exe(exe, app)
     data_dir = _profile_path(name, app)
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -718,6 +722,7 @@ def default_slot_running(app: App | None = None,
 
 def launch_default_slot(exe: Path | None = None, app: App | None = None) -> None:
     """Launch the app on its default slot (no --user-data-dir)."""
+    _refuse_launch("main")
     exe = _launchable_exe(exe, app or _current)
     subprocess.Popen(
         [str(exe)],
@@ -888,6 +893,76 @@ def discard_backup() -> None:
     backup = backup_dir()
     if backup is not None and backup.is_dir():
         _rmtree(backup)
+
+
+# --- Sign-in guard ---------------------------------------------------------- #
+# A sign-in runs for minutes with the main session stashed. On 2026-12-19 a
+# second copy of the tool (left open from the day before) launched the target
+# profile mid-sign-in, which kept its files locked so the fresh login could not
+# be saved, and then opened the main instance on the throwaway slot, so main
+# came up signed in to the new account. The lock file names the process doing
+# the sign-in (and the profile), and every launch path checks it.
+SIGNIN_LOCK = PROJECT_DIR / ".signin.lock"
+
+
+def _read_signin_lock() -> dict:
+    try:
+        data = json.loads(SIGNIN_LOCK.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def signin_owner() -> dict | None:
+    """The live sign-in in progress ({"pid", "profile"}), or None. A lock whose
+    process is gone is stale and ignored."""
+    data = _read_signin_lock()
+    pid = data.get("pid")
+    if isinstance(pid, int) and (pid == os.getpid() or _pid_alive(pid)):
+        return data
+    return None
+
+
+def signin_by_other() -> dict | None:
+    owner = signin_owner()
+    return owner if owner and owner.get("pid") != os.getpid() else None
+
+
+def interrupted_signin_profile() -> str | None:
+    """Profile named by a stale lock: the sign-in that died before saving."""
+    data = _read_signin_lock()
+    name = data.get("profile")
+    return name if isinstance(name, str) and signin_owner() is None else None
+
+
+def begin_signin(name: str) -> None:
+    other = signin_by_other()
+    if other:
+        raise RuntimeError(
+            f"Another window is already signing in '{other.get('profile')}'. "
+            "Finish or cancel it there first.")
+    SIGNIN_LOCK.write_text(json.dumps({"pid": os.getpid(), "profile": name}), encoding="utf-8")
+
+
+def end_signin() -> None:
+    try:
+        SIGNIN_LOCK.unlink()
+    except OSError:
+        pass
+
+
+def _refuse_launch(target: str) -> None:
+    """Raise when launching `target` now would break a sign-in or open the main
+    instance on the throwaway slot."""
+    other = signin_by_other()
+    if other:
+        raise RuntimeError(
+            f"A sign-in for '{other.get('profile')}' is running in another window; "
+            f"wait for it to finish before opening {target}.")
+    if target == "main" and has_orphan_backup() and signin_owner() is None:
+        raise RuntimeError(
+            "Your main session is still set aside by an unfinished sign-in. "
+            "Open the tool (python main.py) to restore it first.")
 
 
 # --- Re-signing an existing profile ---------------------------------------- #

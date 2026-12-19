@@ -35,6 +35,7 @@ class MaintenanceTests(unittest.TestCase):
         stack.enter_context(mock.patch.object(engine, "PROFILES_DIR", self.profiles))
         stack.enter_context(mock.patch.object(engine, "STATE_FILE", self.root / "state.json"))
         stack.enter_context(mock.patch.object(usage, "_CACHE_FILE", self.root / "cache.json"))
+        stack.enter_context(mock.patch.object(engine, "SIGNIN_LOCK", self.root / ".signin.lock"))
 
     def _data(self, path: Path, account: str) -> Path:
         path.mkdir(parents=True, exist_ok=True)
@@ -54,6 +55,75 @@ class MaintenanceTests(unittest.TestCase):
             stack.enter_context(mock.patch.object(usage, "session_snapshot", return_value={"sessionKey": True}))
             stack.enter_context(mock.patch.object(main.sys, "stdout", new=StringIO()))
             main.login_flow("new-profile")
+
+    # --- 2026-12-19: a second window broke a sign-in ----------------------- #
+    def test_launch_refused_while_another_window_signs_in(self) -> None:
+        engine.SIGNIN_LOCK.write_text(json.dumps({"pid": os.getppid(), "profile": "work"}))
+        with mock.patch.object(engine.subprocess, "Popen") as popen:
+            with self.assertRaises(RuntimeError):
+                engine.launch_profile("work")
+            with self.assertRaises(RuntimeError):
+                engine.launch_default_slot()
+            popen.assert_not_called()
+
+    def test_main_launch_refused_while_its_session_is_stashed(self) -> None:
+        modern, _, _ = engine.slot_candidates(engine.CLAUDE)
+        self._data(modern, "original")
+        engine.stash_default_slot()
+        with mock.patch.object(engine.subprocess, "Popen") as popen:
+            with self.assertRaises(RuntimeError):
+                engine.launch_default_slot()
+            popen.assert_not_called()
+
+    def test_stale_lock_is_ignored_but_remembers_the_profile(self) -> None:
+        engine.SIGNIN_LOCK.write_text(json.dumps({"pid": 999999991, "profile": "work"}))
+        self.assertIsNone(engine.signin_owner())
+        self.assertEqual(engine.interrupted_signin_profile(), "work")
+        engine.begin_signin("other")  # a dead owner does not block a new sign-in
+        self.assertEqual(engine.signin_owner()["profile"], "other")
+        engine.end_signin()
+        self.assertFalse(engine.SIGNIN_LOCK.exists())
+
+    def test_adopt_closes_a_reopened_profile_and_retries(self) -> None:
+        calls: list[str] = []
+        attempts = {"n": 0}
+
+        def adopt(_name: str) -> None:
+            calls.append("adopt")
+            attempts["n"] += 1
+            if attempts["n"] == 1:
+                raise PermissionError("Network is locked by the running profile")
+
+        with (mock.patch.object(engine, "close_profile",
+                                side_effect=lambda *a, **k: calls.append("close")),
+              mock.patch.object(engine, "adopt_default_into", side_effect=adopt),
+              mock.patch.object(main.time, "sleep")):
+            main._adopt_fresh("work")
+        self.assertEqual(calls, ["close", "adopt", "close", "adopt"])
+
+    def test_failed_save_restores_main_before_waiting_for_enter(self) -> None:
+        modern, _, _ = engine.slot_candidates(engine.CLAUDE)
+        self._data(modern, "original")
+        stashed_at_prompt: list[bool] = []
+        with ExitStack() as stack:
+            for name in ("close_profile", "close_default_slot"):
+                stack.enter_context(mock.patch.object(engine, name))
+            stack.enter_context(mock.patch.object(engine, "default_slot_running", return_value=False))
+            stack.enter_context(mock.patch.object(engine, "launch_default_slot",
+                                                 side_effect=lambda: self._data(modern, "new")))
+            stack.enter_context(mock.patch.object(engine, "adopt_default_into",
+                                                 side_effect=PermissionError("locked")))
+            stack.enter_context(mock.patch.object(main.time, "sleep"))
+            stack.enter_context(mock.patch.object(main, "confirm", return_value=True))
+            stack.enter_context(mock.patch.object(
+                main, "pause", side_effect=lambda *_a: stashed_at_prompt.append(engine.has_orphan_backup())))
+            stack.enter_context(mock.patch.object(main, "_detect_login", return_value="ready"))
+            stack.enter_context(mock.patch.object(usage, "session_snapshot", return_value={"sessionKey": True}))
+            stack.enter_context(mock.patch.object(main.sys, "stdout", new=StringIO()))
+            main.login_flow("work")
+        self.assertEqual(stashed_at_prompt, [False])
+        self.assertEqual((modern / "Local State").read_text(), "original")
+        self.assertFalse(engine.SIGNIN_LOCK.exists())
 
     def test_cancel_restores_main_in_all_three_layouts(self) -> None:
         for slot in engine.slot_candidates(engine.CLAUDE):
