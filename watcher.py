@@ -14,7 +14,7 @@ relaunched.
 
 Run as `launcher.pyw --watch` (started by main.py and launcher.pyw). It is
 single-instance via a named mutex and exits once nothing has been running for
-a few minutes. Activity goes to watcher.log next to state.json.
+a few minutes. Activity goes to data/watcher.log next to state.json.
 """
 from __future__ import annotations
 
@@ -41,6 +41,7 @@ CLAUDE_FORCED_CLOSE = "Windows session ending (close-app)"
 
 def _log(msg: str) -> None:
     try:
+        engine.WATCHER_LOG.parent.mkdir(parents=True, exist_ok=True)
         if engine.WATCHER_LOG.exists() and engine.WATCHER_LOG.stat().st_size > LOG_MAX:
             engine.WATCHER_LOG.write_text("", encoding="utf-8")
         with engine.WATCHER_LOG.open("a", encoding="utf-8") as f:
@@ -69,11 +70,12 @@ def _snapshot(app: engine.App) -> set[str] | None:
     """Names running now, or None when the process query failed. A timed-out
     query under load used to read as "everything closed" (2026-12-19: dozens
     of false "main instance, andrerasel closed" lines while both kept running)."""
-    procs = engine._processes(app.exe_name, strict=True)
-    if procs is None:
+    try:
+        profiles, main_pids = engine.running_instances(app)
+    except RuntimeError:
         return None
-    names = set(engine.running_profiles(app, procs))
-    if engine.default_slot_running(app, procs):
+    names = set(profiles)
+    if main_pids:
         names.add(MAIN)
     return names
 

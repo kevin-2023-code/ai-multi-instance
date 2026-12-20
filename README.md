@@ -1,21 +1,31 @@
-# Claude / Codex Multi-Instance
+<h1 align="center">AI Multi-Instance</h1>
 
-[![Download](https://img.shields.io/badge/Download-Windows%20ZIP-28A745?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/Zoltak-Dev/ai-multi-instance/releases/latest/download/ai-multi-instance-v2.0.1-windows.zip)
-[![Support on Ko-fi](https://img.shields.io/badge/Support%20me-Ko--fi-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/zoltrak)
+<p align="center">
+  Manage multiple Claude and Codex desktop accounts on Windows.<br>
+  Open separate profiles, or switch Codex accounts while keeping your local chats.
+</p>
 
-Run multiple accounts of the [Claude desktop app](https://claude.ai/download) **and** the [Codex desktop app](https://chatgpt.com/codex) on Windows. The official clients only support one account at a time. This tool launches each app with a dedicated profile directory per account, allowing several accounts to run side by side and be switched instantly.
+<p align="center">
+  <a href="https://github.com/Zoltak-Dev/ai-multi-instance/releases/latest/download/install-ai-multi-instance.bat"><img alt="Download Windows installer" src="https://img.shields.io/badge/Download-Windows%20BAT-2EA44F?style=for-the-badge&amp;logo=windows&amp;logoColor=white"></a>
+  <a href="https://github.com/Zoltak-Dev/ai-multi-instance/releases/latest/download/install-ai-multi-instance.bat"><img alt="Download the latest Windows installer (.bat)" src="https://img.shields.io/github/downloads/Zoltak-Dev/ai-multi-instance/total?style=for-the-badge&amp;label=Release%20downloads&amp;color=3B82F6"></a>
+  <a href="https://ko-fi.com/zoltrak"><img alt="Support me on Ko-fi" src="https://img.shields.io/badge/Support%20me-Ko--fi-FF5E5B?style=for-the-badge&amp;logo=kofi&amp;logoColor=white"></a>
+</p>
 
-![Claude / Codex Multi-Instance preview](https://github.com/user-attachments/assets/3c8f5415-9795-490f-a177-153f42b21f44)
-
-The interface is arrow-key driven: move the highlight with `↑`/`↓`, then press a digit for an action (`1` launch, `2` sign-in, `3` close, `4` rename, `5` shortcut, `6` delete, `7` new, `8` switch app, `9` usage, `0` quit). Because rows are picked with the arrows and never by number, a digit is always an action — no ambiguity. Press `Space` to tick several profiles and act on them at once. The list's first row is always the **main instance** (your normal Claude, launched without a profile) so you can launch or close it from here too; the running/idle state refreshes on its own. The accent colour follows the app — Claude's orange, Codex's blue.
+https://github.com/user-attachments/assets/804136fd-5319-48d3-9147-71d330ed585b
 
 ## Install
 
-Windows 10+ and the Claude and/or Codex desktop app installed.
+**Windows 10 or 11** with at least one supported desktop app installed as a Windows app package. [Claude Desktop](https://claude.ai/download) · [ChatGPT desktop app with Codex](https://chatgpt.com/download/)
 
-**Compatibility checked on 30 October 2026:** Claude Desktop `3.1623.1.0`, Codex `26.1027.3384.0`, Windows 11 build `26200`. Two temporary profiles of each app were launched side by side. Snapshot adoption, cancellation and recovery are covered by automated tests using temporary directories; a complete browser sign-in still needs to be checked with your account.
+**Windows installer**
 
-**From source (recommended)** — requires Python 3.9+:
+Download and double-click [install-ai-multi-instance.bat](https://github.com/Zoltak-Dev/ai-multi-instance/releases/latest/download/install-ai-multi-instance.bat). It uses WinGet to install Git and Python if needed, then downloads the current source into `ai-multi-instance` on your desktop. Open the **AI Multi-Instance** desktop shortcut to start. You can run setup again to check an existing installation.
+
+If WinGet is unavailable, install or update [App Installer](https://apps.microsoft.com/detail/9nblggh4nns1) and run setup again, or install from source manually.
+
+**Manual installation**
+
+Install Python 3.9+ and Git, then run these commands in a terminal. No extra Python packages are needed. [Python](https://www.python.org/downloads/windows/) · [Git](https://git-scm.com/install/windows)
 
 ```powershell
 git clone https://github.com/Zoltak-Dev/ai-multi-instance.git
@@ -23,127 +33,135 @@ cd ai-multi-instance
 python main.py
 ```
 
-No `pip install` — the project uses only the Python standard library.
+You can also extract the [source ZIP](https://github.com/Zoltak-Dev/ai-multi-instance/archive/refs/heads/main.zip) and run `python main.py` from its folder. Git is needed for automatic updates of a cloned installation.
 
-**Pre-built binary (no Python required)** — download `ai-multi-instance-vX.Y.Z-windows.zip` from [Releases](https://github.com/Zoltak-Dev/ai-multi-instance/releases), unzip both `.exe` files in the same folder, and run `ai-multi-instance.exe`.
+## Use
 
-The binaries are unsigned. Windows may show a SmartScreen warning, and [Smart App Control](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/overview) may block unknown unsigned apps. If Windows blocks the download, use the source install above.
+1. Open the **AI Multi-Instance** shortcut or run `python main.py`. Use `C` to switch between Claude and Codex.
+2. Press `7` and name your profile. Follow the sign-in prompt or press `2` later. The tool also tries to create a desktop shortcut for the profile.
+3. Select it with `↑` / `↓`, then press **`Enter` or `1`** to open it.
 
-**Updating:** replace the two executables together, or run `git pull --ff-only` for a source install. Keep your `ClaudeProfiles`, `CodexProfiles`, `state.json` and `usage_cache.json` files. Do not run two copies of the manager's sign-in flow at once.
+**Main instance** is your regular Claude or Codex window. The rows below it are your saved profiles. A filled dot `●` marks a running instance. Use `Space` to select several profiles for actions such as closing them or managing their shortcuts.
 
-## Usage
+### Sign in to a profile
 
-Move the highlight with `↑`/`↓` and press a digit for the action — rows are never typed by number. `Space` ticks a profile so an action (launch, close, shortcut, delete) can run on several at once. The top row, **main instance**, is your normal single-account Claude; only launch/close apply to it.
+Highlight a named profile and press `2` to sign in or change its account.
 
-Creating a profile (`7`) also creates a desktop shortcut and offers to sign the profile in right away (see below). Double-click the shortcut to launch that profile directly without opening the menu.
+- **Claude.** The tool closes your main Claude window, sets its data aside, and opens a blank Claude for sign-in. When the new session is ready, the tool saves it to your profile and restores your main data. Press `Q` or `Esc` in the manager to cancel. If the manager closes during sign-in, reopen it and choose `R` when it offers to restore the main session.
+- **Codex.** Pick your ChatGPT account in the browser. The tool uses the CLI bundled with Codex Desktop and saves the login to the selected profile once sign-in succeeds. Your main Codex session and chats stay in place. Press `Q` or `Esc` in the manager to cancel.
 
-Profiles live in their own folders, kept fully separate per app:
+When you sign in to an existing profile, a successful Codex sign-in replaces its saved login. Re-signing a Claude profile that already has data replaces only its login — `Network/` (the cookie store), `Local State` (the key the cookies are encrypted with) and the sign-in keys of `config.json`. Claude Code sessions, settings and logs stay. If you sign in with a different account, the profile's cached web storage for the old account is dropped too.
 
-- `ClaudeProfiles/<name>/` for Claude
-- `CodexProfiles/<name>/` for Codex
+Windows DPAPI encryption is scoped to the Windows user, not to the folder, so the moved session stays valid. Nothing is patched or hijacked.
 
-Deleting the folder is the same as deleting the profile.
+### Choose how Codex opens profiles
 
-## How multi-instance works
+Use `H` to switch modes.
 
-Claude and Codex use different mechanisms to enforce their single-instance behavior.
+| Mode | What happens when you open a profile |
+| --- | --- |
+| **Shared history** (default) | The account opens in Main instance and uses its local chat history. Recommended if you switch accounts to keep working on the same chats. |
+| **Isolated profiles** | The account opens in its own window with separate app data and local history. You can keep several accounts open side by side. |
 
-Claude profiles use Chromium's `--user-data-dir` plus a per-profile `LOCALAPPDATA` under `<profile>/.localappdata`. Some Claude versions redirect their data to `%LOCALAPPDATA%/Claude-Data/<family>` before checking the single-instance lock; isolating both locations prevents them from opening the main account instead. Child tools inherit that `LOCALAPPDATA`, so their local caches are also separate.
+In Shared history, the loaded profile appears next to **Main instance**. If a switch would close the current window, the tool asks you to press `Enter` or `1` again. With Main instance closed, use `D` to attach or detach a saved account. Changing to Isolated profiles detaches the loaded profile and keeps it available in the list. When you first replace a main account that has no saved profile, the tool saves it as **Original main account**.
+
+Claude always opens named profiles in separate windows. The tool launches the installed clients with a separate data directory for each isolated profile. Those directories live next to the tool under `ClaudeProfiles/` and `CodexProfiles/` and include saved sign-ins.
 
 Claude Code's sign-ins (MCP server OAuth tokens) are kept per profile in `<profile>/.claude-credentials` through `CLAUDE_SECURESTORAGE_CONFIG_DIR`, so an MCP server connected in one profile is not signed in as another profile's account. The rest of `~/.claude` (memory, settings, skills, session history) stays shared, and the main instance keeps using `~/.claude/.credentials.json`.
 
 Codex profiles use `--user-data-dir` and `CODEX_ELECTRON_USER_DATA_PATH` for desktop data, plus `CODEX_HOME` for authentication. `CODEX_CLI_PATH` points to the installed app's bundled CLI when present, avoiding package-identity errors after updates. The launcher rediscovers the executable when an app update removes its old installation path.
 
-## Signing in to a profile
+### Run a Codex chat AFK
 
-Windows normally delivers the `claude://` sign-in callback to the default Claude instance. The tool uses a temporary snapshot of that instance so the browser callback can complete normally, then moves the signed-in state into your chosen profile.
+1. Start a `/goal` in Codex Desktop using **Shared history**, then copy the chat link or ID. Example link `codex://threads/12345678-1234-4abc-8def-1234567890ab`.
+2. Open **Codex AFK** with `A`, then press `Enter` to start. Paste the link or ID and enter a total 5h quota budget such as `500%`, or leave it blank for unlimited rotation.
 
-(A subtlety: the default instance's data has lived in three different places across versions, so this tool **probes** for it rather than assuming an address — see [Known limitations](#known-limitations). Recent Claude versions keep it in `%LOCALAPPDATA%\Claude-Data\<family>`; older Claude versions kept it inside the MSIX container at `%LOCALAPPDATA%\Packages\<family>\LocalCache\Roaming\Claude`; an unpackaged install uses the plain `%APPDATA%\Claude`. Whichever one actually holds a profile is what gets moved around below.)
+The AFK screen shows the account, switches, 5h usage, elapsed time and the current Desktop or quota step. Press `Esc` to go back while AFK continues. The main menu shows the run status and `A` reopens it. Press `S` from either screen to stop rotation. A switch already in progress finishes before the manager returns control of the profiles. Use the Stop button in Codex Desktop to interrupt a turn already running there.
 
-The tool works around this with a snapshot flow (press `2`, Claude only — also offered right after creating a profile):
+To test a switch, open **Codex AFK** and press `T`. Start a new `/goal` in the main Codex Desktop window, then return to the manager and press **Enter**. The test checks quotas once at the start. It prefers a saved account with quota available and tries another saved account if none has quota. The test passes when the manager invokes **Resume goal** and the same goal resumes, including when it immediately hits the new account's usage limit.
 
-1. Your main Claude data is stashed aside, and a fresh default Claude opens.
-2. Sign in there with the account you want. Email and Google both work, since this is the real default app receiving the callback.
-3. That's it — **no key to press**. The tool detects the sign-in on its own, captures the session, and puts your main data back. Press `q` at any point to cancel and restore.
+For a `/goal`, AFK opens the chat in Codex Desktop and uses the **Resume goal** control in English or French. A goal that's already running keeps its current account until it hits a usage limit. At each selection, AFK checks live quotas and picks the account with the most 5h quota remaining, using 7d remaining to break ties. A full usage window makes an account ineligible. If every verified account is limited, AFK waits for the next useful reset and checks again. Profiles need a verified 5h quota to participate. Account checks and switches continue while the manager is in the background.
 
-How the detection works: the app is "logged in" when a `sessionKey` cookie is present (the OAuth token in `config.json` is derived from it). The cookie store is locked while the app runs, so the tool can't read it live — instead it watches the cookie database and its SQLite journal/WAL alongside `config.json` (a plain file, readable live). A cookie write immediately before or after OAuth is accepted, while unrelated writes from app startup are ignored. If you close the tool mid sign-in, it detects the interrupted state on next launch and offers to restore or drop the set-aside session.
+The budget is based on consumption reported by the 5h quota meter during the run. Once an account starts, it can keep working until the task finishes or Codex hits its own limit. AFK checks the budget before switching or starting again after a reset, so a run configured for `500%` can end above `500%`.
 
-Re-signing a profile that already has data replaces only its login — `Network/` (the cookie store), `Local State` (the key the cookies are encrypted with) and the sign-in keys of `config.json`. Claude Code sessions, settings and logs stay. If you sign in with a different account, the profile's cached web storage for the old account is dropped too.
-
-Windows DPAPI encryption is scoped to the Windows user, not to the folder, so the moved session stays valid. Nothing is patched or hijacked.
-
-## Reopening after app updates
+### Reopening after app updates
 
 Claude and Codex are MSIX packages. When any instance installs an update, Windows force-closes **every** process of the package — the main instance and all profiles go down together, since they run the same exe.
 
-The tool starts a small background watcher (`launcher.pyw --watch`) whenever you launch something. When instances vanish and the package version changes within a few minutes, it reopens exactly the instances that were running, a few seconds apart. Instances you close yourself stay closed: no version change, no relaunch (for Claude it also checks the profile's own log for the forced-shutdown line). The watcher exits on its own once nothing has been running for a few minutes, and logs what it did to `watcher.log`.
+The tool starts a small background watcher (`launcher.pyw --watch`) whenever you launch something. When instances vanish and the package version changes within a few minutes, it reopens exactly the instances that were running, a few seconds apart. Instances you close yourself stay closed: no version change, no relaunch (for Claude it also checks the profile's own log for the forced-shutdown line). The watcher exits on its own once nothing has been running for a few minutes, and logs what it did to `data/watcher.log`.
 
-To turn it off, add `"auto_relaunch": false` to `state.json`.
+To turn it off, add `"auto_relaunch": false` to `data/state.json`.
 
-## Usage tracker
+### Check usage
 
-Press `9` (works for both Claude and Codex). Each account — the main instance included — gets a block listing every limit it has, with its **own** reset time:
+Automatic quota checks run every five minutes for the selected app while the manager has focus. If a check comes due in the background, it runs as soon as the manager regains focus. Manual refreshes run on demand. During Codex AFK, the active account's remaining quota also updates every five minutes in the background.
 
+Press `8` in the main menu to cycle through the saved usage views.
+
+- **Compact** shows the remaining `5h` and `7d` quotas.
+- **Details** shows reset times, the account identifier when reported, and any other limits reported by the plan. Usage check errors appear alongside the profile.
+- **Hidden** keeps the profile list free of quota details.
+
+A green `✓` marks a successful account check in every view. A grey `✓` marks an unverified account. Signed-out and expired sessions show how to sign in again. Press `R` to refresh the highlighted account or `B` to refresh all accounts in the current app.
+
+### Keyboard controls
+
+| Key | Action |
+| --- | --- |
+| `↑` / `↓` | Choose a profile |
+| `Enter` / `1` | Launch or switch to it |
+| `2` | Sign in |
+| `3` | Close the selected instance |
+| `4` | Rename a profile |
+| `5` | Create or delete a desktop shortcut |
+| `6` | Delete a profile |
+| `7` | Create a profile |
+| `8` | Cycle the saved quota view in the main menu |
+| `9` | Donate |
+| `0` | Quit the manager |
+| `C` | Switch between Claude and Codex |
+| `Space` | Select several profiles |
+| `T` | Sort by name or remaining quota. The choice is saved. |
+| `R` / `B` | Refresh the highlighted account / all accounts in the current app |
+| `H` / `D` | Change Codex mode / attach or detach a profile in Shared history |
+| `A` | Open the Codex AFK screen in Shared history or view the current run |
+
+## Tips
+
+- **Desktop shortcuts.** On Main instance, `5` creates or deletes a shortcut to this menu. On a profile, it creates or deletes a shortcut that opens that profile directly.
+- **Use another browser profile if sign-in gets stuck.** If ChatGPT stops letting you add accounts in one Chrome profile, open the sign-in link in another profile or create one. [Chrome profiles](https://support.google.com/chrome/answer/2364824?hl=en)
+
+## Updates
+
+The tool checks GitHub at startup and offers a source update when the program files have changed. Edits to the README, changelog or tests do not trigger a notice. If you cloned the official repo and have a clean working tree on `main`, choose **Update** when offered, then reopen the tool. You can also close the manager and run `git pull --ff-only` in its folder.
+
+For a source ZIP installation, download the new source ZIP and replace the program files in the same folder. **Keep `ClaudeProfiles/`, `CodexProfiles/` and `data/`** to preserve your sign-ins, profiles and settings. Desktop shortcuts point to the folder where you created them.
+
+## Troubleshooting
+
+- **The manager can't find Claude or Codex.** Open the desktop app from the Windows Start menu, then restart AI Multi-Instance. If the app is missing from Start, use the official download links above.
+- **Usage shows an error.** Press `R` in Usage to retry. If the account is signed out, go back to the menu and press `2` on the profile. For Main instance, sign in directly in Claude or Codex.
+- **Claude sign-in gets stuck.** Press `Q` or `Esc` in the manager to cancel. Then select the profile and press `2` to try again.
+- **Cowork won't open in a separate Claude profile.** Try opening Cowork in Main instance. [Cowork issue](https://github.com/Zoltak-Dev/ai-multi-instance/issues/5)
+
+<details>
+<summary>Diagnostics and tests</summary>
+
+Run this from the project folder to see which Claude data folders the manager detects.
+
+```powershell
+python -m tools.diagnose_login --duration 0
 ```
-  ◆ Usage   Claude · 2 accounts
 
-  Main instance   you@example.com
-     5h      78%   resets in 2h
-     7d      13%   resets in 6d 17h
-     Fable    5%   resets in 6d 17h
-
-  profilename2   other@example.com
-     5h       0%
-     7d       0%
-```
-
-The rows adapt to the account: whatever rolling windows it exposes (`5h`, `7d`, or a Free plan's `30d`) followed by any per-model weekly breakdowns (Claude's `Fable`, etc.). Nothing placeholder is shown — a row appears only if the account actually reports it.
-
-- **Claude** reads each profile's claude.ai session straight from its own cookie store and queries the official `claude.ai/api/.../usage` endpoint (DPAPI + AES-GCM via Windows CNG through `ctypes`). A running instance holds an exclusive lock on its cookie store, so the session token is cached (DPAPI-encrypted, in `usage_cache.json`) whenever readable and reused while locked — launch a profile once and its usage stays visible whether the app is open or closed.
-- **Codex** reads each profile's ChatGPT token from `<profile>/.codex/auth.json` and queries the `codex/usage` endpoint — no quota spent.
-
-Both are per account, need no extra logins, and use only the Python standard library.
-
-## Known limitations
-
-**Use v2.0.1 or newer with recent Claude versions.** Earlier releases can mistake a relocated profile's empty old directory for its real data. Current code checks for profile contents, ignores `.user-data-left` markers, and stops sign-in if the real data cannot be found. Run `python diagnose_login.py --duration 0` to inspect the paths without changing anything.
-
-**Cowork virtual machines:** chat and account isolation are supported, but Cowork's machine-wide VM service can resolve bundle paths outside a named profile. Concurrent VMs and a fix for that service are not verified; see [issue #5](https://github.com/Zoltak-Dev/ai-multi-instance/issues/5). This release does not claim to fix Cowork VM startup.
-
-**The sign-in snapshot moves your real profile directory.** It is a rename, not a copy, and it is the mechanism the tool is built on. A stash is never deleted until it has been renamed back into place, and an interrupted run leaves it on disk for recovery — but close the app before running it, and do not interrupt it mid-flow.
-
-**Profiles are isolation, not a sandbox.** Windows DPAPI is scoped to the Windows user rather than to the folder, so any profile's stored secrets stay readable by anything running as you. Separate accounts, same trust boundary.
-
-**Codex signs in inside each profile.** Launch the profile and follow its normal sign-in screen; the snapshot action is only needed for Claude.
-
-**Only one instance owns the `claude://` protocol at a time.** That is a Windows constraint rather than a tool one, and it is why sign-in needs the snapshot dance at all.
-
-## Checks
+Run the automated tests from the same folder. They simulate app launches and use temporary profiles.
 
 ```powershell
 python -m unittest discover -v
-python diagnose_login.py --duration 0
 ```
 
-The tests use temporary data and mocked process launches; they do not close or move your real sessions. GitHub Actions runs them on Windows with Python 3.9 and 3.14 and builds both executables.
-
-## Build
-
-Standalone `.exe` build via PyInstaller, for shipping to users who don't have Python:
-
-```powershell
-python -m pip install pyinstaller==6.20.0
-python -m PyInstaller --onefile --console --name ai-multi-instance --clean --noconfirm main.py
-python -m PyInstaller --onefile --noconsole --name launcher --clean --noconfirm launcher.pyw
-```
-
-The two binaries land in `dist/`. Ship them in the same folder — `ai-multi-instance.exe` looks for `launcher.exe` next to itself to manage desktop shortcuts for both Claude and Codex.
-
-Pre-built binaries are attached to each [release](https://github.com/Zoltak-Dev/ai-multi-instance/releases).
+</details>
 
 ## Star History
-
-If this tool saved you some headache, a ⭐ on the repo is appreciated — it's the only feedback signal I get and it really helps the project gain visibility. If you'd like to support its continued development, you can also [buy me a coffee on Ko-fi](https://ko-fi.com/zoltrak). Every donation helps me keep improving and maintaining the project. ❤️
 
 <a href="https://www.star-history.com/?repos=Zoltak-Dev%2Fai-multi-instance&type=date&legend=top-left">
  <picture>
@@ -153,6 +171,4 @@ If this tool saved you some headache, a ⭐ on the repo is appreciated — it's 
  </picture>
 </a>
 
-## License
-
-MIT
+[Changelog](CHANGELOG.md) · [Code signing policy](.github/signpath/CODE_SIGNING.md) · [Report an issue](https://github.com/Zoltak-Dev/ai-multi-instance/issues) · [MIT License](LICENSE)
